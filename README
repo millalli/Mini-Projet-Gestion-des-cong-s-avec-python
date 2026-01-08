@@ -1,0 +1,140 @@
+
+"""
+=============================================================================
+RÉPONSES AUX QUESTIONS DE RÉFLEXION
+=============================================================================
+
+1. ENCAPSULATION ET INTÉGRITÉ DES DONNÉES
+
+a) Attributs privés/protégés :
+   - Dans la classe Employe : tous les attributs sont privés (__id, __matricule, 
+     __nom, __prenom, __service, __solde_conges)
+   - Dans DemandeConge : attributs protégés (_id, _employe_id, _date_debut, etc.)
+     pour permettre l'accès aux sous-classes
+
+b) Exemple de protection d'intégrité :
+   La méthode solde_conges.setter de la classe Employe :
+   
+   @solde_conges.setter
+   def solde_conges(self, valeur: int):
+       if valeur < 0:
+           raise ValueError("Le solde de congés ne peut pas être négatif")
+       self.__solde_conges = valeur
+   
+   Cette méthode empêche qu'un solde négatif soit assigné. En combinaison avec
+   la base de données, la méthode traiter_demande() de GestionConges vérifie
+   d'abord le solde avant d'accepter, puis met à jour en base via le DAO.
+
+2. CHOIX DE L'HÉRITAGE
+
+a) Hiérarchie pour les types de congé :
+   J'ai choisi d'utiliser une classe abstraite DemandeConge avec trois sous-classes
+   (CongeAnnuel, CongeExceptionnel, CongeMaladie) car :
+   - Permet de factoriser le code commun (validation des dates, gestion du statut)
+   - Permet d'implémenter des règles métier différentes selon le type
+   - Facilite l'ajout de nouveaux types à l'avenir
+   - Respecte le principe Open/Closed (ouvert à l'extension, fermé à la modification)
+
+b) Exemple de méthode polymorphe :
+   calculer_nombre_jours() a la même signature dans toutes les classes mais
+   un comportement différent :
+   - CongeAnnuel : compte uniquement les jours ouvrés (lun-ven)
+   - CongeExceptionnel : compte tous les jours calendaires
+   - CongeMaladie : compte tous les jours calendaires
+   
+   En base, le type_conge est stocké sous forme de TEXT ("Annuel", "Exceptionnel", 
+   "Maladie"), permettant de recréer la bonne instance lors de la lecture.
+
+3. CONCEPTION DE LA CLASSE DE GESTION ET COUCHE DAO
+
+a) Responsabilités de GestionConges :
+   - Orchestrer les opérations métier complexes
+   - Coordonner les interactions entre Employe, DemandeConge et les DAO
+   - Appliquer les règles de gestion (validation du solde, etc.)
+   - Servir de façade entre l'interface utilisateur et la persistance
+
+b) Exemple de méthode qui ne devrait PAS être dans Employe :
+   creer_demande_conge() ne devrait pas être dans Employe car :
+   - Elle nécessite l'accès à la base de données
+   - Elle concerne plusieurs entités (Employe + DemandeConge)
+   - Elle applique des règles métier globales
+   - Un employé ne devrait pas gérer sa propre persistance (Single Responsibility)
+
+c) Organisation des requêtes SQL :
+   - Classes DAO séparées (EmployeDAO, DemandeCongeDAO) qui encapsulent
+     toutes les requêtes SQL
+   - Les classes métier (Employe, DemandeConge) ne contiennent AUCUNE requête SQL
+   - GestionConges utilise les DAO pour la persistance
+   - Séparation claire : Métier → Service → DAO → Base de données
+
+4. ÉVOLUTIVITÉ DU SYSTÈME
+
+a) Adaptation pour d'autres types d'absences :
+   - Créer de nouvelles sous-classes : CongeFormation, Teletravail, Mission
+   - Chaque nouvelle classe hérite de DemandeConge et implémente ses règles
+   - Aucune modification du code existant nécessaire (principe Open/Closed)
+
+b) Modifications nécessaires :
+   Modèle objet : Créer les nouvelles classes héritant de DemandeConge
+   
+   Base de données : Aucune modification ! Le champ type_conge accepte déjà
+   n'importe quelle valeur TEXT
+   
+   Code Python : 
+   - Ajouter les nouvelles classes
+   - Modifier la factory dans creer_demande_conge() pour instancier les nouveaux types
+   - Potentiellement ajouter de nouvelles règles de validation
+
+5. LIEN AVEC LES CONCEPTS DU COURS
+
+a) Exemples concrets :
+   - ENCAPSULATION : Attributs privés dans Employe avec getters/setters
+   - HÉRITAGE : CongeAnnuel, CongeExceptionnel, CongeMaladie héritent de DemandeConge
+   - POLYMORPHISME : calculer_nombre_jours() et get_type_conge() redéfinis
+   - ABSTRACTION : DemandeConge est une classe abstraite avec méthodes @abstractmethod
+
+b) Intérêt de la POO dans ce contexte :
+   La POO permet de modéliser fidèlement la réalité de l'entreprise :
+   - Les objets (Employe, DemandeConge) représentent des entités réelles
+   - L'encapsulation protège l'intégrité des données métier
+   - L'héritage évite la duplication et facilite l'évolution
+   - Le polymorphisme permet de traiter différents types de congés de manière uniforme
+   
+   SQLite renforce le réalisme en :
+   - Persistant les données entre les sessions
+   - Garantissant l'intégrité référentielle (clés étrangères)
+   - Permettant des requêtes complexes (jointures, filtres)
+   - Simulant un vrai système d'information d'entreprise
+
+=============================================================================
+GUIDE D'EXÉCUTION
+=============================================================================
+
+1. INITIALISATION :
+   - Assurez-vous d'avoir Python 3.7+ installé
+   - Aucune dépendance externe nécessaire (sqlite3 est inclus dans Python)
+   - Le fichier conges.db sera créé automatiquement
+
+2. LANCEMENT :
+   python gestion_conges.py
+   
+3. CHOIX DU MODE :
+   - Mode 1 (Démonstration) : exécute automatiquement un scénario complet
+   - Mode 2 (Interactif) : permet d'utiliser l'application via un menu
+
+4. SCÉNARIO DE TEST MINIMAL (Mode Démonstration) :
+   - Crée 4 employés avec des soldes différents
+   - Crée 3 demandes valides + 1 demande invalide (solde insuffisant)
+   - Valide/refuse les demandes en tant que RH
+   - Affiche les soldes finaux et les historiques
+   
+5. MODE INTERACTIF :
+   - Option 1 : Ajouter des employés
+   - Option 2 : Créer des demandes de congé
+   - Option 3 : Voir les demandes en attente
+   - Option 4 : Valider/refuser des demandes (rôle RH)
+   - Option 5 : Consulter l'historique d'un employé
+   - Option 6 : Liste complète des employés
+
+=============================================================================
+"""
